@@ -1,4 +1,4 @@
-# download-music
+# SnapLoad – Video & Audio Downloader
 
 Lädt ein YouTube-Video oder nur dessen Tonspur (MP3) mit yt-dlp herunter.
 
