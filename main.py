@@ -6,6 +6,7 @@ Aufruf:
     ./start.sh                      fragt nach der URL und lädt das Video
     ./start.sh URL                  lädt das Video als MP4
     ./start.sh URL --audio          lädt nur den Ton als MP3
+    ./start.sh URL --hd             lädt bis 1080p (für VLC)
 """
 
 import argparse
@@ -30,7 +31,7 @@ def setup_local_tools() -> None:
     static_ffmpeg.add_paths()
 
 
-def build_options(audio_only: bool) -> dict:
+def build_options(audio_only: bool, hd: bool = False) -> dict:
     """Erstellt die Einstellungen für yt-dlp."""
     options = {
         "outtmpl": str(DOWNLOAD_DIR / "%(title)s [%(id)s].%(ext)s"),
@@ -51,23 +52,31 @@ def build_options(audio_only: bool) -> dict:
         # Beste Bild- und Tonspur zusammenfügen, sonst beste fertige Datei
         options["format"] = "bestvideo+bestaudio/best"
         options["merge_output_format"] = "mp4"
-        # H.264 und AAC bevorzugen, damit QuickTime die Datei abspielt
-        options["format_sort"] = ["vcodec:h264", "res", "acodec:aac"]
+        if hd:
+            # Bis 1080p, auch als AV1 oder VP9 (dafür ggf. VLC nötig)
+            options["format_sort"] = ["res:1080", "acodec:aac"]
+            # Eigener Name, damit eine vorhandene Datei nicht im Weg ist
+            options["outtmpl"] = str(DOWNLOAD_DIR / "%(title)s [%(id)s] HD.%(ext)s")
+        else:
+            # H.264 und AAC bevorzugen, damit QuickTime die Datei abspielt
+            options["format_sort"] = ["vcodec:h264", "res", "acodec:aac"]
 
     return options
 
 
-def download(url: str, audio_only: bool = False) -> None:
+def download(url: str, audio_only: bool = False, hd: bool = False) -> None:
     """Lädt die angegebene URL in den Ordner 'downloads'."""
     DOWNLOAD_DIR.mkdir(exist_ok=True)
-    with yt_dlp.YoutubeDL(build_options(audio_only)) as downloader:
+    with yt_dlp.YoutubeDL(build_options(audio_only, hd)) as downloader:
         downloader.download([url])
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="YouTube-Downloader")
     parser.add_argument("url", nargs="?", help="Adresse des Videos")
-    parser.add_argument("--audio", action="store_true", help="nur Ton als MP3")
+    quality = parser.add_mutually_exclusive_group()
+    quality.add_argument("--audio", action="store_true", help="nur Ton als MP3")
+    quality.add_argument("--hd", action="store_true", help="Video bis 1080p (für VLC)")
     args = parser.parse_args()
 
     setup_local_tools()
@@ -81,7 +90,7 @@ def main() -> int:
         return 1
 
     try:
-        download(url, audio_only=args.audio)
+        download(url, audio_only=args.audio, hd=args.hd)
     except yt_dlp.utils.DownloadError:
         # yt-dlp hat die genaue Ursache bereits ausgegeben
         print("Download fehlgeschlagen.", file=sys.stderr)
